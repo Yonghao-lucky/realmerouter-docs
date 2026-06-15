@@ -2,7 +2,7 @@
 
 RealmeRouter Docs 是 RealmeRouter 的前端文档站，包含充值订阅、令牌创建、客户端接入、API、SDK、调用示例和 AI 使用指南。
 
-项目是纯前端静态站：Zerbur 从 GitHub 拉取源码后执行构建命令生成 `dist/`，再通过 `npm run start` 用 Vite preview 在 `0.0.0.0:8000` 提供访问。
+项目是纯前端静态站。正式部署推荐走 Docker：构建阶段用 Node.js 生成 `dist/`，运行阶段用 Nginx 在 `0.0.0.0:8000` 提供静态访问。Zerbur 从 GitHub 拉取代码后，只需要识别仓库里的 `Dockerfile` 自动构建和运行。
 
 ## 当前版本与技术栈
 
@@ -12,17 +12,77 @@ RealmeRouter Docs 是 RealmeRouter 的前端文档站，包含充值订阅、令
 | 当前版本 | `0.0.0` |
 | 包管理器 | npm |
 | 锁文件 | `package-lock.json` |
-| Node.js | 建议 `>= 20` |
+| 构建阶段 Node.js | `node:20-alpine` |
+| 运行阶段服务 | `nginx:1.27-alpine` |
 | React | `19.2.6` |
 | Vite | `8.0.12` |
 | TypeScript | `~6.0.2` |
 | 构建产物 | `dist/` |
-| 生产端口 | `8000` |
+| 容器端口 | `8000` |
+
+## 部署方式
+
+正式部署使用 Docker，不需要手动填写 npm install/build/start 命令。
+
+Zerbur 自动流程：
+
+1. 从 GitHub 拉取源码。
+2. 发现仓库根目录的 `Dockerfile`。
+3. 使用 `node:20-alpine` 安装依赖并执行 `npm run build`。
+4. 将生成的 `dist/` 复制到 Nginx 镜像。
+5. 使用 Nginx 启动容器。
+6. 容器监听 `8000` 端口。
+
+Dockerfile 已经固定：
+
+```text
+EXPOSE 8000
+```
+
+如果 Zerbur 需要识别端口，请选择或暴露：
+
+```text
+8000
+```
+
+域名后续在 Zerbur 平台自行绑定，不需要写入代码。
+
+## Docker 与 npm start 的区别
+
+### 之前的方式
+
+之前的 `npm run start` 使用：
+
+```bash
+vite preview --host 0.0.0.0 --port 8000
+```
+
+这种方式适合本地预览，也能临时部署，但线上会保留 Node.js 运行进程。
+
+### Docker 方式
+
+Docker 方式是多阶段构建：
+
+- 构建阶段：Node.js 安装依赖并生成 `dist/`。
+- 运行阶段：Nginx 只服务静态文件。
+- 最终线上容器不运行 Vite dev server，也不需要 `node_modules`。
+
+### 性能影响
+
+不会变慢。对于这个静态文档站，Docker + Nginx 通常更稳：
+
+- 静态文件由 Nginx 直接返回，资源占用更低。
+- 容器启动更明确，只监听 `8000`。
+- 深层路由通过 Nginx `try_files` 回落到 `index.html`。
+- `/assets/` 使用长期缓存，图片、CSS、JS 访问更快。
 
 ## 目录结构
 
 ```text
 .
+├── Dockerfile               # Docker 多阶段构建入口
+├── nginx.conf               # Nginx 8000 端口与 SPA fallback 配置
+├── .dockerignore            # Docker 构建忽略规则
 ├── content/                 # Markdown 文档内容
 │   ├── guides/              # 新手、充值、令牌等教程
 │   ├── apps/                # 客户端接入教程
@@ -58,7 +118,7 @@ npm install
 npm run dev
 ```
 
-默认会启动 Vite 开发服务器，终端会显示本地访问地址。
+本地开发服务只用于开发，不作为正式部署方式。
 
 ## 本地检查
 
@@ -83,29 +143,30 @@ http://127.0.0.1:8000/apps/cc-switch
 http://127.0.0.1:8000/faq
 ```
 
-`npm run start` 会读取已经构建好的 `dist/`，并监听 `0.0.0.0:8000`。如果没有先执行 `npm run build`，生产预览可能无法正常启动。
+## 本地 Docker 验证
 
-## Zerbur 部署配置
+构建镜像：
 
-Zerbur 从 GitHub 拉取此仓库源码后，按下面配置部署：
+```bash
+docker build -t realmerouter-docs .
+```
 
-| 配置项 | 值 |
-| --- | --- |
-| Install Command | `npm ci` |
-| Build Command | `npm run build` |
-| Start Command | `npm run start` |
-| Port | `8000` |
+启动容器：
 
-部署逻辑：
+```bash
+docker run --rm -p 8000:8000 realmerouter-docs
+```
 
-1. Zerbur 拉取 GitHub 源码。
-2. Zerbur 执行 `npm ci` 安装依赖。
-3. Zerbur 执行 `npm run build` 生成 `dist/`。
-4. Zerbur 执行 `npm run start`。
-5. 服务监听 `0.0.0.0:8000`。
-6. 域名后续在 Zerbur 平台自行绑定，不需要写入代码。
+验证地址：
 
-不要手动上传 `dist/` 作为主要部署方式，也不要把 `dist/` 当成源码维护。`dist/` 是每次构建自动生成的产物。
+```text
+http://127.0.0.1:8000/
+http://127.0.0.1:8000/apps/cc-switch
+http://127.0.0.1:8000/faq
+http://127.0.0.1:8000/health
+```
+
+停止容器：在运行容器的终端按 `Ctrl+C`。
 
 ## 内容维护
 
@@ -175,9 +236,12 @@ src/components/Topbar.tsx
 
 - `npm run lint` 通过。
 - `npm run build` 通过。
+- `docker build -t realmerouter-docs .` 通过。
+- Docker 容器监听 `8000`。
 - 首页 `/` 正常打开。
 - `/apps/cc-switch` 深层路由刷新不 404。
 - `/faq` 正常打开。
+- `/health` 返回 `ok`。
 - 文档图片正常显示。
 - 搜索框可以搜索到文档。
 - 主题切换包含 `日间`、`暗夜`、`Neo`，并且切换正常。
@@ -187,48 +251,45 @@ src/components/Topbar.tsx
 
 ## 常见故障排查
 
-### Zerbur 显示构建失败
+### Zerbur 没有按 Docker 构建
 
-先看 Build Log，重点检查：
+确认仓库根目录存在：
 
-```bash
-npm ci
-npm run build
+```text
+Dockerfile
 ```
 
-如果 `npm ci` 失败，通常是 `package-lock.json` 与 `package.json` 不一致。解决方式是在本地执行：
-
-```bash
-npm install
-```
-
-确认 `package-lock.json` 更新后再提交。
+如果平台有运行方式选择，选择 Docker 或 Dockerfile 部署。
 
 ### 服务启动后无法访问
 
-确认 Zerbur 配置的端口是：
+确认平台暴露端口是：
 
 ```text
 8000
 ```
 
-确认 Start Command 是：
+确认 Dockerfile 中存在：
 
-```bash
-npm run start
+```dockerfile
+EXPOSE 8000
 ```
 
-确认 `package.json` 中存在：
+确认 `nginx.conf` 中存在：
 
-```json
-"start": "vite preview --host 0.0.0.0 --port 8000"
+```nginx
+listen 8000;
 ```
 
 ### 首页能打开，刷新深层页面 404
 
-本项目使用 React Router 前端路由。生产服务需要把未知路径回落到 `index.html`。
+本项目使用 React Router 前端路由。Nginx 已配置：
 
-使用 `vite preview` 启动时通常会自动处理该场景。如果 Zerbur 改成裸静态目录托管，需要确认平台支持 SPA fallback。
+```nginx
+try_files $uri $uri/ /index.html;
+```
+
+如果深层路由仍然 404，检查 Zerbur 是否真的运行了本仓库的 Dockerfile，而不是改成了裸静态目录托管。
 
 需要验证的路径：
 
@@ -262,28 +323,26 @@ public/assets/token/step1.png
 - 改图片文件名并同步修改 Markdown 引用。
 - 等待平台缓存刷新。
 
-### 不要在生产环境使用开发服务
+### 不要提交构建产物
 
-不要把下面命令作为线上启动命令：
+不要把下面目录作为源码提交：
 
-```bash
-npm run dev
+```text
+dist/
+node_modules/
 ```
 
-线上必须使用：
-
-```bash
-npm run start
-```
+`dist/` 会在 Docker build 阶段自动生成。
 
 ## 给 AI 执行时的约束
 
 如果让 AI 继续维护本项目，请遵守：
 
 - 不要删除 `content/` 中的文档，除非明确要求。
-- 不要提交 `dist/` 作为主要源码。
-- 不要把生产端口改成其他端口，除非明确要求。
-- 不要把部署方式改成 GitHub Actions、Nginx 或 Docker，除非明确要求。
+- 不要提交 `dist/` 或 `node_modules/`。
+- 不要把容器端口改成其他端口，除非明确要求。
+- 不要移除 Dockerfile、nginx.conf 或 .dockerignore。
+- 不要把部署方式改成 GitHub Actions、Nginx 服务器手动部署或裸 npm start，除非明确要求。
 - 修改文档优先编辑 Markdown。
 - 修改图片优先替换 `public/assets/` 下对应文件。
-- 每次改完至少执行 `npm run lint` 和 `npm run build`。
+- 每次改完至少执行 `npm run lint`、`npm run build` 和 `docker build -t realmerouter-docs .`。
