@@ -24,6 +24,34 @@ RealmeRouter Docs 是 RealmeRouter 的前端文档站，包含充值订阅、令
 
 正式部署使用 Docker，不需要手动填写 npm install/build/start 命令。
 
+### Zeabur Docker Images 页面
+
+如果使用 Zeabur 的 `Add Service` -> `Docker Images` -> `自定义 Prebuilt` 页面，填写：
+
+| 配置项 | 值 |
+| --- | --- |
+| Image | `ghcr.io/yonghao-lucky/realmerouter-docs:latest` |
+| 用户名 | 公开镜像留空；私有镜像填写 `Yonghao-lucky` |
+| 密码 | 公开镜像留空；私有镜像填写拥有 `read:packages` 权限的 GitHub token |
+| Environment Variable | 不需要填写 |
+| Port Name | `web` |
+| Port | `8000` |
+| Port Type | `HTTP` |
+| Volumes | 不需要填写 |
+| Start Command | 留空 |
+
+也可以使用固定版本镜像：
+
+```text
+ghcr.io/yonghao-lucky/realmerouter-docs:02fa602
+```
+
+`latest` 会跟随最新推送更新；固定版本 tag 更适合回滚。
+
+GHCR 新推送的包默认可能是 private。如果想让 Zeabur 不填用户名和密码，需要在 GitHub 包设置里把 `realmerouter-docs` container package 改为 Public。
+
+### GitHub 源码部署
+
 Zerbur 自动流程：
 
 1. 从 GitHub 拉取源码。
@@ -260,6 +288,12 @@ Dockerfile
 ```
 
 如果平台有运行方式选择，选择 Docker 或 Dockerfile 部署。
+
+如果使用的是 Zeabur `Docker Images` 页面，不需要它读取仓库里的 Dockerfile，而是直接填写：
+
+```text
+ghcr.io/yonghao-lucky/realmerouter-docs:latest
+```
 
 ### 服务启动后无法访问
 
